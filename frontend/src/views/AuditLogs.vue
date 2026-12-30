@@ -19,7 +19,7 @@ const verifyResult = ref('')
 const actionLabels = {
   LOGIN: '登录', CREATE: '新增', UPDATE: '修改', WITHDRAW: '撤回', RESUME: '恢复检测',
   APPLY: '提交复核', ISSUE: '出证', REJECT: '驳回', CORRECT_APPLY: '申请更正',
-  UPLOAD: '上传附件', EXPORT: '导出', VERIFY: '验真'
+  UPLOAD: '上传附件', EXPORT: '导出', VERIFY: '验真', AI_REVIEW: 'AI 人工复核'
 }
 
 async function loadAudit() {

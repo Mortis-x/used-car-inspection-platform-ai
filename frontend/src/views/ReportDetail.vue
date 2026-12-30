@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import QRCode from 'qrcode'
 import { useAuthStore } from '@/stores/auth'
+import ReportAiDialog from '@/components/ReportAiDialog.vue'
 import { getReport, submitCorrection, downloadReportPdf } from '@/api/report'
 import { verifyReport } from '@/api/evidence'
 import { verifyAttachment } from '@/api/attachment'
@@ -13,6 +14,7 @@ import { createDispute } from '@/api/dispute'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const aiVisible = ref(false)
 const reportNo = route.params.reportNo
 
 const loading = ref(true)
@@ -292,6 +294,7 @@ onMounted(load)
         <el-button v-if="canCorrect" :disabled="detail.correctionPending" @click="openCorrection">
           {{ detail.correctionPending ? '更正待审批' : '申请更正' }}
         </el-button>
+        <el-button v-if="report && ['OPERATOR', 'ADMIN'].includes(auth.role)" @click="aiVisible = true">AI 辅助分析</el-button>
         <el-button @click="openQr">二维码</el-button>
         <el-button v-if="canVerify" :loading="verifying" @click="doVerify">验真</el-button>
         <el-button type="success" plain :loading="downloading" @click="downloadPdf">下载 PDF</el-button>
@@ -299,6 +302,7 @@ onMounted(load)
       </div>
     </div>
 
+    <ReportAiDialog v-model="aiVisible" :report-no="reportNo" />
     <template v-if="detail">
       <el-alert v-if="detail.correctionOpinion && !detail.correctionPending" class="no-print"
         title="上次更正申请已驳回" :description="detail.correctionOpinion" type="warning" :closable="false" />

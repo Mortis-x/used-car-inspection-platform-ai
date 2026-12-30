@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import ReportAiDialog from '@/components/ReportAiDialog.vue'
 import { getApproval, listApprovals, approveTask, rejectTask, withdrawTask } from '@/api/approval'
 
 const activeTab = ref('PENDING')
@@ -35,6 +36,7 @@ function switchTab(name) {
 }
 
 const auth = useAuthStore()
+const aiVisible = ref(false)
 const visible = ref(false)
 const detail = ref(null)
 const reading = ref(false)
@@ -175,6 +177,8 @@ onMounted(load)
       <div v-loading="reading" class="review">
         <template v-if="detail">
           <h3>{{ task.reportNo }} <el-tag size="small">{{ task.statusLabel }}</el-tag></h3>
+          <el-button v-if="task.reportNo" @click="aiVisible = true">{{ correction ? 'AI 分析原报告' : 'AI 辅助分析' }}</el-button>
+          <ReportAiDialog v-model="aiVisible" :report-no="task.reportNo" />
           <el-descriptions :column="2" border size="small">
             <el-descriptions-item label="车辆">{{ task.brand }} {{ task.model }} {{ task.plateNo }}</el-descriptions-item>
             <el-descriptions-item label="检测单">{{ task.orderNo }}</el-descriptions-item>

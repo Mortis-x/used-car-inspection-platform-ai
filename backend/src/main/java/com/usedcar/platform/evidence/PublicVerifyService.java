@@ -59,11 +59,30 @@ public class PublicVerifyService {
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public PublicVerifyResult verify(String reportNo, String ip, String userAgent) {
+        return verify(reportNo, (result, status, diffs) -> record(reportNo, ip, userAgent, result, status, diffs));
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PublicVerifyResult checkIntegrity(String reportNo) {
+        try {
+            return verify(reportNo, (result, status, diffs) -> result);
+        } catch (IllegalArgumentException | IndexOutOfBoundsException | com.usedcar.platform.common.BizException ex) {
+            return new PublicVerifyResult(reportNo, false, "报告快照或检测字段无法解析",
+                    null, null, null, null, null, null, null, null, null, null, List.of(), List.of());
+        }
+    }
+
+    @FunctionalInterface
+    private interface VerificationOutput {
+        PublicVerifyResult finish(PublicVerifyResult result, String status, List<FieldDiff> diffs);
+    }
+
+    private PublicVerifyResult verify(String reportNo, VerificationOutput output) {
         InspectionReport report = reportMapper.selectOne(Wrappers.<InspectionReport>lambdaQuery()
                 .eq(InspectionReport::getReportNo, reportNo)
                 .last("limit 1"));
         if (report == null) {
-            return record(reportNo, ip, userAgent, PublicVerifyResultFactory.notFound(reportNo), "NOT_FOUND", null);
+            return output.finish(PublicVerifyResultFactory.notFound(reportNo), "NOT_FOUND", null);
         }
         Vehicle vehicle = vehicleMapper.selectById(report.getVehicleId());
         EvidenceChainRecord chain = chainMapper.selectOne(Wrappers.<EvidenceChainRecord>lambdaQuery()
@@ -71,24 +90,24 @@ public class PublicVerifyService {
                 .last("limit 1"));
 
         if (!"ACTIVE".equals(report.getStatus()) && !"SUPERSEDED".equals(report.getStatus())) {
-            return record(reportNo, ip, userAgent,
+            return output.finish(
                     PublicVerifyResultFactory.fail(report, vehicle, "报告未生效或已作废，不具备验真效力"),
                     "FAIL", null);
         }
         if (chain == null) {
-            return record(reportNo, ip, userAgent,
+            return output.finish(
                     PublicVerifyResultFactory.fail(report, vehicle, "未找到该报告的存证记录"),
                     "FAIL", null);
         }
         if (vehicle == null || report.getIssuedAt() == null || !report.getId().equals(chain.getReportId())
                 || report.getCanonicalJson() == null
                 || !HashChain.sha256Hex(report.getCanonicalJson()).equals(chain.getReportHash())) {
-            return record(reportNo, ip, userAgent,
+            return output.finish(
                     PublicVerifyResultFactory.fail(report, vehicle, "报告快照或关联数据与存证不一致"),
                     "FAIL", null);
         }
         if (!evidenceService.verifyAll().valid()) {
-            return record(reportNo, ip, userAgent,
+            return output.finish(
                     PublicVerifyResultFactory.fail(report, vehicle, "存证链完整性校验未通过"),
                     "FAIL", null);
         }
@@ -97,21 +116,21 @@ public class PublicVerifyService {
         boolean full = stored.path("schemaVersion").asInt() == 2;
         boolean archived = "SUPERSEDED".equals(report.getStatus());
         if (full && !archived && reportMapper.hasIssuedSuccessor(report.getOrderId(), report.getVersion())) {
-            return record(reportNo, ip, userAgent, PublicVerifyResultFactory.fail(report, vehicle,
+            return output.finish(PublicVerifyResultFactory.fail(report, vehicle,
                     "报告状态与出具版本不一致"), "FAIL", null);
         }
         List<DefectEntry> defects;
         if ("SUPERSEDED".equals(report.getStatus())) {
             // 更正会更新同一检测单的明细。旧版本使用已核对指纹的出具时缺陷。
             if (!reportMapper.hasIssuedSuccessor(report.getOrderId(), report.getVersion())) {
-                return record(reportNo, ip, userAgent,
+                return output.finish(
                         PublicVerifyResultFactory.fail(report, vehicle, "归档报告缺少后续存证版本"),
                         "FAIL", null);
             }
             try {
                 defects = Canonicalizer.readDefects(report.getCanonicalJson());
             } catch (IllegalArgumentException e) {
-                return record(reportNo, ip, userAgent,
+                return output.finish(
                         PublicVerifyResultFactory.fail(report, vehicle, "归档报告快照格式异常"),
                         "FAIL", null);
             }
@@ -130,14 +149,14 @@ public class PublicVerifyService {
         String currentHash = HashChain.sha256Hex(currentCanonical);
 
         if (currentHash.equals(chain.getReportHash())) {
-            return record(reportNo, ip, userAgent,
+            return output.finish(
                     PublicVerifyResultFactory.pass(report, vehicle, chain, defects, full),
                     "PASS", null);
         }
 
         List<FieldDiff> diffs = diff(report.getCanonicalJson(), currentCanonical);
         PublicVerifyResult failed = PublicVerifyResultFactory.mismatch(report, vehicle, chain, defects, diffs);
-        return record(reportNo, ip, userAgent, failed, "FAIL", diffs);
+        return output.finish(failed, "FAIL", diffs);
     }
 
     private PublicVerifyResult record(String reportNo, String ip, String userAgent,
