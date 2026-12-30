@@ -51,6 +51,22 @@ class AiEvaluationTest {
     }
 
     @Test
+    void distinguishesReviewSuggestionsFromRepairActions() {
+        var extractor = new InspectionTextModel();
+        for (String clause : List.of("建议复查", "复查确认", "建议复检")) {
+            var result = extractor.predict(clause);
+            assertEquals(NORMAL, result.label(), clause);
+            assertTrue(result.evidence().isEmpty(), clause);
+        }
+        for (String clause : List.of("左门重新喷涂", "右前门做过钣金", "检测时已换机滤", "更换电瓶", "保险杠已补漆建议复查")) {
+            var result = extractor.predict(clause);
+            assertEquals(REPAIR, result.label(), clause);
+            assertTrue(result.evidence().stream().anyMatch(token -> token.length() == 2), clause);
+        }
+        assertEquals(DEFECT, extractor.predict("复查发现油底壳轻微渗油").label());
+    }
+
+    @Test
     void evaluatesResidualAgainstDepreciationBaseline() throws Exception {
         var demo = ResidualPriceModel.demo();
         evaluatePrices(demo);

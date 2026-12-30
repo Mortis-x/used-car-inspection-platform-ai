@@ -35,7 +35,7 @@ import java.util.UUID;
 @Service
 public class AiAssessmentService {
     private static final String REVIEW = "AI_REVIEW";
-    private static final String MODEL_VERSION = "inspection-assist-v1";
+    private static final String MODEL_VERSION = "inspection-assist-v2";
 
     public record Extraction(String type, String item, String excerpt, List<String> evidence) {}
     public record Review(String decision, String opinion, String reviewer, LocalDateTime reviewedAt, boolean stale) {}

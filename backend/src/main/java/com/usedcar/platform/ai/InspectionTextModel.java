@@ -54,7 +54,10 @@ final class InspectionTextModel {
         if (known.isEmpty()) {
             return new Prediction(Label.NORMAL, List.of());
         }
+        // Single characters such as “复” in “复查” do not identify a repair action.
+        boolean repairEvidence = known.stream().anyMatch(this::supportsRepair);
         for (Label label : Label.values()) {
+            if (label == Label.REPAIR && !repairEvidence) continue;
             double score = 0;
             for (String token : known) {
                 score += logProbability(label, token);
@@ -62,9 +65,12 @@ final class InspectionTextModel {
             scores.put(label, score);
         }
         Label best = scores.entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow().getKey();
+        if (best == Label.NORMAL) {
+            return new Prediction(Label.NORMAL, List.of());
+        }
         List<String> evidence = known.stream().distinct()
-                .filter(t -> frequencies.get(best).containsKey(t) && (best == Label.NORMAL
-                        || logProbability(best, t) > logProbability(Label.NORMAL, t)))
+                .filter(t -> best == Label.REPAIR ? supportsRepair(t)
+                        : frequencies.get(best).containsKey(t) && logProbability(best, t) > logProbability(Label.NORMAL, t))
                 .sorted(java.util.Comparator.comparingInt(String::length).reversed()).limit(5).toList();
         return new Prediction(evidence.isEmpty() ? Label.NORMAL : best, evidence);
     }
@@ -74,6 +80,12 @@ final class InspectionTextModel {
         if (REPAIR.matcher(clause).find()) return Label.REPAIR;
         if (DEFECT.matcher(clause).find()) return Label.DEFECT;
         return Label.NORMAL;
+    }
+
+    private boolean supportsRepair(String token) {
+        return token.length() == 2 && frequencies.get(Label.REPAIR).containsKey(token)
+                && logProbability(Label.REPAIR, token) > logProbability(Label.NORMAL, token)
+                && logProbability(Label.REPAIR, token) > logProbability(Label.DEFECT, token);
     }
 
     private double logProbability(Label label, String token) {
